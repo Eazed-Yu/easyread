@@ -1,0 +1,53 @@
+name: Build Windows preview
+
+on:
+  push:
+    branches: ['preview/windows-*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: github.event.repository.fork
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: python -m pip install --upgrade pip pyinstaller .
+      - run: npm ci
+      - name: Package desktop without publishing
+        run: npm run dist
+      - name: Include the matching research skill
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'dist/electron/win-unpacked'
+          foreach ($file in 'EasyRead.exe', 'resources/backend/easyread-backend.exe', 'resources/app.asar') {
+            if (!(Test-Path "$out/$file" -PathType Leaf)) { throw "Missing $file" }
+          }
+          Copy-Item -Recurse skill/paper-research "$out/paper-research"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EasyRead-Windows-x64-unpacked
+          path: dist/electron/win-unpacked/
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 6
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EasyRead-Windows-x64-setup
+          path: dist/electron/EasyRead-Setup-*.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
